@@ -47,6 +47,15 @@ public final class ArmoryTransfers {
         if (id == null || requested < 1 || requested > 4096) {
             throw new IllegalArgumentException("无效的弹药补给请求");
         }
+        if (armory.storage().isCreative()) {
+            ItemStack ammo = creativeAmmo(id);
+            ammo.setCount(requested);
+            ArmoryInventoryInsertion.insert(player.getInventory().items, ammo, player.getInventory().getMaxStackSize());
+            if (ammo.getCount() == requested) throw new IllegalArgumentException("背包没有可用空间");
+            player.getInventory().setChanged();
+            player.containerMenu.broadcastChanges();
+            return;
+        }
         int remaining = requested;
         for (ArmoryStorage.Entry entry : armory.storage().entries()) {
             ItemStack ammo = entry.prototype();
@@ -77,6 +86,18 @@ public final class ArmoryTransfers {
         if (remaining == requested) {
             throw new IllegalArgumentException("军械库没有该类型弹药，或背包没有可用空间");
         }
+    }
+
+    private static ItemStack creativeAmmo(net.minecraft.resources.ResourceLocation id) {
+        if (com.tacz.guns.api.TimelessAPI.getCommonAmmoIndex(id).isPresent()) {
+            return com.tacz.guns.api.item.builder.AmmoItemBuilder.create().setId(id).setCount(1).build();
+        }
+        var item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id);
+        if (item != null) {
+            ItemStack ammo = new ItemStack(item);
+            if (ArmoryItemIdentity.isSuperbWarfareAmmo(ammo)) return ammo;
+        }
+        throw new IllegalArgumentException("未知的弹药类型");
     }
 
     public static void withdraw(ServerPlayer player, ArmoryBlockEntity armory, String entryId, int requested) {

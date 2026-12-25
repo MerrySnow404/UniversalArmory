@@ -72,7 +72,11 @@ class KitView {
     }
     String reserve(ItemStack item) {
         var type = com.sighs.universalarmory.portable.ArmoryAmmoSource.type(item);
-        return type == null || !data.getCompound("Reserves").contains(type.toString()) ? "备弹 —" : "备弹 " + data.getCompound("Reserves").getInt(type.toString());
+        return type == null || !data.getCompound("Reserves").contains(type.toString()) ? "备弹 —"
+                : "备弹 " + reserveText(data.getCompound("Reserves").getInt(type.toString()));
+    }
+    String reserveText(int count) {
+        return data.getBoolean("Creative") && count > 0 ? "∞" : Integer.toString(count);
     }
     static String amount(ItemStack stack) {
         if (ArmoryItemIdentity.isSuperbWarfareGun(stack)) {

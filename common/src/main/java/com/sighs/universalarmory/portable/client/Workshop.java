@@ -38,7 +38,7 @@ final class Workshop {
         d.text(parent, "headline", entry.name());
         d.art(d.platform(parent), shown);
         var line = d.box(parent, "row");
-        d.text(line, "tag", "当前  " + amount(original) + "     /     备弹  " + ui.state.getInt("Ammo"));
+        d.text(line, "tag", "当前  " + amount(original) + "     /     " + d.reserve(original));
         d.parts(line, entry);
     }
     void stats(Element parent) { chart = d.box(parent, "column chart"); compare(original); }

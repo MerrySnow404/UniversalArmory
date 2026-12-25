@@ -41,7 +41,7 @@ public final class ArmoryRequestHandler {
                 case "supply-ammo" -> {
                     CompoundTag operation = options.getCompound("Operation");
                     ArmoryTransfers.supplyAmmo(player, armory, operation.getString("Ammo"), operation.getInt("Amount"));
-                    notice = "已将对应类型的库存弹药放入背包";
+                    notice = "已将对应类型的弹药放入背包";
                 }
                 case "craft", "install", "uninstall", "apply-code", "reload" -> operationResult =
                         ArmoryEquipmentService.perform(player, armory, action, entryId, options.getCompound("Operation"));
@@ -99,6 +99,7 @@ public final class ArmoryRequestHandler {
                 ArmoryQueryCodec.values(options, "FavoriteKeys"), ArmoryQueryCodec.sort(options),
                 options.getBoolean("Descending"), requestedPage, ArmoryQueryCodec.pageSize(options));
         CompoundTag result = new CompoundTag();
+        result.putBoolean("Creative", storage.isCreative());
         result.putString("Source", source);
         result.putInt("Page", page.page());
         result.putInt("PageCount", page.pageCount());

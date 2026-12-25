@@ -51,18 +51,24 @@ public final class ArmoryEquipmentService {
         ItemStack result;
         BigInteger count = BigInteger.ONE;
         if (action.equals("craft")) {
-            Recipe<?> recipe = recipe(player, operation.getString("Recipe"));
             int batches = operation.getInt("Batches");
             if (batches < 1 || batches > 64) {
                 throw new IllegalArgumentException("单次制作批数必须为 1 至 64，可重复制作");
             }
-            result = recipe.getResultItem(player.serverLevel().registryAccess()).copy();
+            if (transaction.storage().isCreative() && operation.contains("CatalogueKey")) {
+                String key = operation.getString("CatalogueKey");
+                result = ArmoryEntries.catalogue().stream().filter(entry -> ArmoryNetwork.resourceKey(entry).equals(key))
+                        .findFirst().orElseThrow(() -> new IllegalArgumentException("该军备不在服务端图鉴中")).stack().copy();
+            } else {
+                Recipe<?> recipe = recipe(player, operation.getString("Recipe"));
+                result = recipe.getResultItem(player.serverLevel().registryAccess()).copy();
+                transaction.consume(ingredients(recipe, batches));
+            }
             if (result.isEmpty() || ArmoryItemIdentity.kind(result) == ArmoryItemIdentity.Kind.OTHER) {
                 throw new IllegalArgumentException("该配方不是军备配方");
             }
             count = BigInteger.valueOf(result.getCount()).multiply(BigInteger.valueOf(batches));
             result.setCount(1);
-            transaction.consume(ingredients(recipe, batches));
             String code = operation.getString("Code");
             if (!code.isBlank()) {
                 configure(result, code, transaction, count.longValueExact(), new HashMap<>());
@@ -208,7 +214,7 @@ public final class ArmoryEquipmentService {
             if (!gun.allowAttachmentType(actual, type) || !gun.allowAttachment(actual, replacement)) {
                 throw new IllegalArgumentException("配件与枪械不兼容：" + id);
             }
-            if (TaczFittings.virtual(replacement)) {
+            if (TaczFittings.virtual(replacement) || transaction.storage().isCreative()) {
                 gun.installAttachment(actual, replacement);
                 continue;
             }
@@ -268,6 +274,8 @@ public final class ArmoryEquipmentService {
             throw new IllegalArgumentException("该原厂件不适用于当前枪械");
         } else if (!recipe.isBlank()) {
             craftAndInstall(target, replacement, type, id, transaction, recipe);
+        } else if (transaction.storage().isCreative()) {
+            installUnlocked(target, replacement, type, transaction, 1);
         } else if (!source.isBlank() && !"auto".equals(source)) {
             installFromSource(target, replacement, type, id, transaction, source, targetEntryId);
         } else {

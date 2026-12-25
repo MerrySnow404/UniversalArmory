@@ -21,12 +21,12 @@ public final class ArmorySavedData extends SavedData {
         return inventories.get(id);
     }
 
-    public ArmoryStorage inventory(UUID id, ArmoryStorage migrated) {
+    public ArmoryStorage inventory(UUID id, ArmoryStorage migrated, boolean creative) {
         ArmoryStorage existing = inventories.get(id);
         if (existing != null) {
             return existing;
         }
-        ArmoryStorage created = new ArmoryStorage(this::setDirty);
+        ArmoryStorage created = new ArmoryStorage(this::setDirty, creative);
         created.load(migrated.save());
         inventories.put(id, created);
         setDirty();
@@ -38,7 +38,7 @@ public final class ArmorySavedData extends SavedData {
         CompoundTag inventories = tag.getCompound("Inventories");
         for (String key : inventories.getAllKeys()) {
             UUID id = UUID.fromString(key);
-            ArmoryStorage storage = new ArmoryStorage(result::setDirty);
+            ArmoryStorage storage = new ArmoryStorage(result::setDirty, tag.getCompound("Creative").getBoolean(key));
             storage.load(inventories.getList(key, Tag.TAG_COMPOUND));
             result.inventories.put(id, storage);
         }
@@ -48,8 +48,13 @@ public final class ArmorySavedData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag tag) {
         CompoundTag serialized = new CompoundTag();
-        inventories.forEach((id, storage) -> serialized.put(id.toString(), storage.save()));
+        CompoundTag creative = new CompoundTag();
+        inventories.forEach((id, storage) -> {
+            serialized.put(id.toString(), storage.save());
+            if (storage.isCreative()) creative.putBoolean(id.toString(), true);
+        });
         tag.put("Inventories", serialized);
+        tag.put("Creative", creative);
         return tag;
     }
 }

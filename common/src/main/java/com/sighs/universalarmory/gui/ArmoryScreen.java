@@ -445,7 +445,8 @@ public final class ArmoryScreen extends ApricityScreen {
             element("page-title").setTextContent(pageTitle());
             updateNav();
             element("connection").setAttribute("class", ArmoryClientState.position() == null ? "badge-2 badge-2-yellow" : "badge-2 badge-2-green");
-            element("connection").setTextContent(ArmoryClientState.position() == null ? "预览模式" : "已绑定军械库");
+            element("connection").setTextContent(ArmoryClientState.position() == null ? "预览模式"
+                    : ArmoryClientState.creative() ? "创造军械库" : "已绑定军械库");
             CompoundTag snapshot = ArmoryClientState.snapshot();
             element("summary").setTextContent("配置 " + snapshot.getInt("EntryCount") + " · 总量 " + snapshot.getString("TotalQuantity"));
             if (detailTab != 1) {
@@ -1167,8 +1168,10 @@ public final class ArmoryScreen extends ApricityScreen {
         Element scroll = node(body, "div", "ua-dialog-scroll", "");
         Element footer = node(body, "div", "ua-dialog-footer", "");
         List<Recipe<?>> recipes = ArmoryRecipeQueries.forItem(minecraft == null ? null : minecraft.level, entry.stack());
-        node(scroll, "p", "ua-dialog-hint", "产物存入当前军械库；材料优先从军械库取用，不足时使用背包材料，配方由服务端核验。");
-        if (recipes.isEmpty()) {
+        boolean creative = ArmoryClientState.creative();
+        node(scroll, "p", "ua-dialog-hint", creative ? "创造军械库 · 制作无需材料，产物直接存入库中。"
+                : "产物存入当前军械库；材料优先从军械库取用，不足时使用背包材料，配方由服务端核验。");
+        if (recipes.isEmpty() && !creative) {
             node(scroll, "p", "alert alert-warning", "当前没有可用的军备制作配方；不会凭空生成物品。");
             Element emptyFooter = node(footer, "div", "ua-dialog-footer-actions", "");
             button(emptyFooter, "关闭", this::closeEquipmentDialog);
@@ -1181,7 +1184,13 @@ public final class ArmoryScreen extends ApricityScreen {
             ItemStack output = recipe.getResultItem(minecraft.level.registryAccess());
             option(select, recipe.getId().toString(), plainName(output) + " ×" + output.getCount() + " / 批");
         }
-        select.setValue(recipes.get(0).getId().toString());
+        if (recipes.isEmpty()) option(select, "", "图鉴直取 ×1 / 批");
+        select.setValue(recipes.isEmpty() ? "" : recipes.get(0).getId().toString());
+        if (!creative) renderMaterials(scroll, recipes, select);
+        renderCraftOrder(scroll, footer, entry, blueprint, select, recipes.isEmpty());
+    }
+
+    private void renderMaterials(Element scroll, List<Recipe<?>> recipes, Element select) {
         Element description = node(scroll, "div", "ua-recipe-materials", "");
         Element materialControls = node(scroll, "div", "ua-material-controls", "");
         Element materialLabel = node(materialControls, "span", "ua-meta", "");
@@ -1213,6 +1222,10 @@ public final class ArmoryScreen extends ApricityScreen {
         select.addEventListener("change", event -> { materialPage = 0; showMaterials.run(); });
         materialPage = 0;
         showMaterials.run();
+    }
+
+    private void renderCraftOrder(Element scroll, Element footer, ArmoryEntry entry, ItemStack blueprint,
+                                  Element select, boolean fromCatalogue) {
         Element row = node(scroll, "div", "ua-form-row", "");
         node(row, "label", "form-label", "制作批数");
         Element batches = node(row, "input", "form-input", "");
@@ -1224,7 +1237,8 @@ public final class ArmoryScreen extends ApricityScreen {
         boolean includeCode = entry.kind() == ArmoryItemIdentity.Kind.GUN
                 && (blueprint != null || entry.origin() != ArmoryEntry.Origin.CATALOGUE);
         if (includeCode) {
-            node(scroll, "p", "form-help", "将保留当前配件配置；额外配件也需要真实材料，替换下的配件退回库存。");
+            node(scroll, "p", "form-help", ArmoryClientState.creative() ? "保留当前配置，不消耗配件或武器模组。"
+                    : "将保留当前配件配置；额外配件也需要真实材料，替换下的配件退回库存。");
         }
         Element summary = node(footer, "span", "ua-dialog-note", "单次 1-64 批 · 可重复制作");
         Element footerActions = node(footer, "div", "ua-dialog-footer-actions", "");
@@ -1235,7 +1249,8 @@ public final class ArmoryScreen extends ApricityScreen {
                 throw new IllegalArgumentException("单次批数必须为 1 至 64，可重复制作");
             }
             CompoundTag operation = new CompoundTag();
-            operation.putString("Recipe", select.getValue());
+            if (fromCatalogue) operation.putString("CatalogueKey", ArmoryNetwork.resourceKey(entry));
+            else operation.putString("Recipe", select.getValue());
             operation.putInt("Batches", amount);
             if (includeCode) {
                 operation.putString("Code", GunTemplateCodecs.share().exportCode(configured, entry.name()));
@@ -2923,13 +2938,13 @@ public final class ArmoryScreen extends ApricityScreen {
         }
         Element kv = node(parent, "div", "ua-kv", "");
         node(kv, "span", "", "库存弹药");
-        node(kv, "span", "", stock + " 发");
+        node(kv, "span", "", ArmoryClientState.creative() && !ammo.isBlank() ? "∞" : stock + " 发");
         Element row = node(parent, "div", "ua-toolbar-row", "");
         if (gun == null && ammo.isBlank()) {
             node(row, "span", "ua-anno", "该型号由 SBW 管理补给");
             return;
         }
-        button(row, gun == null ? "消耗库存补满" : "补满", () -> submitEquipment("reload", entry, new CompoundTag()))
+        button(row, gun == null && !ArmoryClientState.creative() ? "消耗库存补满" : "补满", () -> submitEquipment("reload", entry, new CompoundTag()))
                 .setDisabled(equipmentPending || !owns(entry));
         button(row, "领取 64 发", () -> supplyAmmo(entry))
                 .setDisabled(equipmentPending || ArmoryClientState.position() == null);

@@ -206,7 +206,7 @@ public final class ArmoryAttachmentPool {
         if (ArmoryItemIdentity.kind(target) != ArmoryItemIdentity.Kind.GUN) {
             return result;
         }
-        Map<ResourceLocation, Recipe<?>> recipes = crafting ? attachmentRecipes(player) : Map.of();
+        Map<ResourceLocation, Recipe<?>> recipes = crafting && !access.storage().isCreative() ? attachmentRecipes(player) : Map.of();
         List<ItemStack> inventory = transaction.inventorySnapshot();
         Set<String> seen = new LinkedHashSet<>();
         for (AttachmentType type : AttachmentType.values()) {
@@ -222,9 +222,10 @@ public final class ArmoryAttachmentPool {
                 if (!seen.add(id)) {
                     continue;
                 }
-                if (TaczFittings.virtual(candidate)) {
+                if (TaczFittings.virtual(candidate) || access.storage().isCreative()) {
                     boolean installed = attachment.getAttachmentId(candidate).equals(IGun.getIGunOrNull(target).getAttachmentId(target, type));
-                    result.add(new Option(id, type.name(), 0, 0, 1, 0, 5, false, "", "原厂件", installed, List.of()));
+                    String reason = TaczFittings.virtual(candidate) ? "原厂件" : "创造模式";
+                    result.add(new Option(id, type.name(), 0, 0, 1, 0, 5, false, "", reason, installed, List.of()));
                     continue;
                 }
                 long occupied = occupied(access.storage(), inventory, id);

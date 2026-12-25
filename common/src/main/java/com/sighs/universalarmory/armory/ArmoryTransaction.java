@@ -16,7 +16,7 @@ public final class ArmoryTransaction {
     private final ListTag originalStorage;
     private final List<ItemStack> originalInventory = new ArrayList<>();
     private final List<ItemStack> inventory = new ArrayList<>();
-    private final ArmoryStorage draft = new ArmoryStorage(() -> { });
+    private final ArmoryStorage draft;
     private boolean committed;
 
     private final ArmoryStorage actual;
@@ -32,6 +32,7 @@ public final class ArmoryTransaction {
         this.actual = actual;
         revision = actual.revision();
         originalStorage = actual.save();
+        draft = new ArmoryStorage(() -> { }, actual.isCreative());
         draft.load(originalStorage);
         draft.copyLeases(actual);
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
@@ -95,6 +96,7 @@ public final class ArmoryTransaction {
     }
 
     public boolean canConsume(List<Requirement> requirements) {
+        if (draft.isCreative()) return true;
         List<Supply> supplies = new ArrayList<>();
         for (ArmoryStorage.Entry entry : draft.entries()) {
             supplies.add(new Supply(entry.prototype(), entry.quantity(), entry.id(), -1));
@@ -137,6 +139,7 @@ public final class ArmoryTransaction {
     }
 
     public void consume(List<Requirement> requirements) {
+        if (draft.isCreative()) return;
         List<Supply> supplies = new ArrayList<>();
         for (ArmoryStorage.Entry entry : draft.entries()) {
             supplies.add(new Supply(entry.prototype(), entry.quantity(), entry.id(), -1));

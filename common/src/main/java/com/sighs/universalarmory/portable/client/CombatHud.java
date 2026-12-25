@@ -81,7 +81,7 @@ final class CombatHud extends KitView {
             locked = bridge.getCompound("GunData").getBoolean("OverHeat");
         }
         String state = locked ? "过热" : op.getSynReloadState().getStateType().isReloading() ? "装填中" : op.getSynIsBolting() ? "循环中" : count == 0 ? "空" : "";
-        return new Reading(percent && !direct ? level + "%" : Integer.toString(count), direct ? -1 : reserve, level,
+        return new Reading(direct ? reserveText(count) : percent ? level + "%" : Integer.toString(count), direct ? -1 : reserve, level,
                 switch (gun.getFireMode(item)) {
                     case SEMI -> "单发";
                     case AUTO -> "自动";
@@ -113,7 +113,7 @@ final class CombatHud extends KitView {
         var values = box(status, "column values");
         var line = box(values, "row digits");
         text(line, now.level < 20 && !now.mode.isEmpty() ? "counter alert" : "counter", now.amount);
-        if (now.reserve >= 0) text(line, "reserve", "/ " + now.reserve);
+        if (now.reserve >= 0) text(line, "reserve", "/ " + reserveText(now.reserve));
         if (!now.mode.isEmpty()) {
             var modes = box(values, "row");
             text(modes, "value", now.mode);

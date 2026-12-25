@@ -43,6 +43,11 @@ public final class ArmedHand {
         }
         return true;
     }
+    public static boolean creativeAmmo(Player player, ItemStack stack) {
+        var hand = HANDS.get(player);
+        return hand != null && get(player) == stack
+                && (hand.storage == null ? hand.data.getBoolean("Creative") : hand.storage.isCreative());
+    }
     public static int ammo(LivingEntity player, int count, boolean consume) {
         var hand = HANDS.get(player);
         if (hand == null) return 0;

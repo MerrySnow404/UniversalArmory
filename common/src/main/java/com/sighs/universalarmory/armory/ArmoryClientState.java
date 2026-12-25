@@ -45,6 +45,10 @@ public final class ArmoryClientState {
         return snapshot.copy();
     }
 
+    public static boolean creative() {
+        return snapshot.getBoolean("Creative");
+    }
+
     public static BlockPos position() {
         return position;
     }

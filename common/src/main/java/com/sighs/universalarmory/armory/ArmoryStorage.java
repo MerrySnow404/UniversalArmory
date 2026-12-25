@@ -20,7 +20,16 @@ public final class ArmoryStorage {
     private final Map<String, UUID> leases = new LinkedHashMap<>();
     private long revision;
 
+    private final boolean creative;
+
+    public boolean isCreative() { return creative; }
+
     public ArmoryStorage(Runnable changed) {
+        this(changed, false);
+    }
+
+    ArmoryStorage(Runnable changed, boolean creative) {
+        this.creative = creative;
         this.changed = () -> {
             revision++;
             changed.run();

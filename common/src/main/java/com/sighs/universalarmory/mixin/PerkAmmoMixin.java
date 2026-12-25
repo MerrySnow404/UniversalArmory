@@ -24,13 +24,26 @@ abstract class PerkAmmoMixin implements com.sighs.universalarmory.armory.TaczPer
         if (ua$version != null) cachedStructuralVersion = ua$version.getAsInt();
     }
 
+    @org.spongepowered.asm.mixin.Shadow @org.spongepowered.asm.mixin.Final public net.minecraft.world.item.ItemStack stack;
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean ua$creativeAmmo(Entity entity) {
+        return entity instanceof net.minecraft.world.entity.player.Player player
+                && com.sighs.universalarmory.portable.ArmedHand.creativeAmmo(player, stack);
+    }
+
+    @Inject(method = "hasInfiniteBackupAmmo", at = @At("HEAD"), cancellable = true, require = 0)
+    private void ua$infinite(Entity entity, CallbackInfoReturnable<Boolean> result) {
+        if (ua$creativeAmmo(entity)) result.setReturnValue(true);
+    }
+
     @Inject(method = "countBackupAmmo(Lnet/minecraft/world/entity/Entity;)I", at = @At("HEAD"), cancellable = true, require = 0)
     private void ua$count(Entity entity, CallbackInfoReturnable<Integer> result) {
-        int count = PerkRuntime.reserve(this, entity, Integer.MAX_VALUE, false);
+        int count = ua$creativeAmmo(entity) ? Integer.MAX_VALUE : PerkRuntime.reserve(this, entity, Integer.MAX_VALUE, false);
         if (count >= 0) result.setReturnValue(count);
     }
     @Inject(method = "consumeBackupAmmo(Lnet/minecraft/world/entity/Entity;I)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void ua$consume(Entity entity, int amount, CallbackInfo ci) {
-        if (PerkRuntime.reserve(this, entity, amount, true) >= 0) ci.cancel();
+        if (ua$creativeAmmo(entity) || PerkRuntime.reserve(this, entity, amount, true) >= 0) ci.cancel();
     }
 }

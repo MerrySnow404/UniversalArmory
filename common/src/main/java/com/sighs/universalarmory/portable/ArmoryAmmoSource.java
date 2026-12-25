@@ -34,6 +34,7 @@ public final class ArmoryAmmoSource {
 
     public static int take(ArmoryStorage storage, ResourceLocation type, int amount, boolean commit) {
         if (storage == null || type == null || amount <= 0) return 0;
+        if (storage.isCreative()) return amount;
         int taken = 0;
         for (var entry : storage.entries()) {
             var stack = entry.prototype();

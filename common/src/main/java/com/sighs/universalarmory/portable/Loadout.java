@@ -158,6 +158,7 @@ public final class Loadout {
         var view = data.copy();
         view.remove("Owner");
         view.putBoolean("Online", storage != null);
+        view.putBoolean("Creative", storage != null && storage.isCreative());
         for (int i = 0; i < SIZE; i++) {
             var ref = cell(view, i);
             if (ref.isEmpty()) continue;

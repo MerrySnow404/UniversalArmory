@@ -48,7 +48,7 @@ public record PerkEditor(AttachmentWorkspace.Leveled slot, ItemStack shown, Comp
             String name = icon.getHoverName().getString();
             if (!(name + id).toLowerCase(Locale.ROOT).contains(query.strip().toLowerCase(Locale.ROOT))) continue;
             boolean selected = slot.pick() != null && id.equals(slot.pick().item());
-            String count = stock.getString(id.toString());
+            String count = snapshot.getBoolean("Creative") ? "∞" : stock.getString(id.toString());
             String status = selected ? "已选  Lv." + slot.pick().level() : count.isEmpty() ? "缺货 · 可预览" : "可用 ×" + count;
             try {
                 rows.add(new Choice(icon, name, status, selected, selected || !count.isEmpty(), selected ? shown : slot.state().preview(shown, slot.type(), pick)));

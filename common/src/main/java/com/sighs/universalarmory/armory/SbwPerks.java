@@ -164,7 +164,7 @@ public final class SbwPerks {
                 Object perk = call(pick.stack().getItem(), "getPerk");
                 if (type(perk) != t || access.bridge == null && !(boolean)access.data.getClass().getMethod("canApplyPerk", access.perkClass).invoke(access.data, perk))
                     throw new IllegalArgumentException("模组与目标不兼容");
-                if (tx != null && swap) consume(tx, pick.stack(), copies, portable);
+                if (tx != null && swap && !tx.storage().isCreative()) consume(tx, pick.stack(), copies, portable);
                 access.perks.getClass().getMethod("set", access.perkClass, short.class).invoke(access.perks, perk, (short)pick.level);
             }
             if (access.bridge == null) call(access.data, "save");

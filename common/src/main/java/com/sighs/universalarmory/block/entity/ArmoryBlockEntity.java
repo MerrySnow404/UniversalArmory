@@ -1,6 +1,6 @@
 package com.sighs.universalarmory.block.entity;
 
-import com.sighs.universalarmory.Universalarmory;
+import com.sighs.universalarmory.block.ArmoryBlock;
 import com.sighs.universalarmory.armory.ArmorySavedData;
 import com.sighs.universalarmory.armory.ArmoryStorage;
 import net.minecraft.core.BlockPos;
@@ -31,7 +31,11 @@ public class ArmoryBlockEntity extends BlockEntity {
             throw new IllegalStateException("Armory inventory is server-owned");
         }
         if (storage == null) {
-            storage = ArmorySavedData.get(serverLevel).inventory(inventoryId, migrated);
+            boolean creative = getBlockState().getBlock() instanceof ArmoryBlock block && block.isCreative();
+            var inventories = ArmorySavedData.get(serverLevel);
+            var existing = inventories.findExisting(inventoryId);
+            if (existing != null && existing.isCreative() != creative) inventoryId = UUID.randomUUID();
+            storage = inventories.inventory(inventoryId, migrated, creative);
             migrated = new ArmoryStorage(this::setChanged);
             setChanged();
         }

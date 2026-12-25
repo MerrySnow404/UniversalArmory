@@ -23,9 +23,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 public class ArmoryBlock extends BaseEntityBlock {
-    public ArmoryBlock(Properties properties) {
+    private final boolean creative;
+
+    public ArmoryBlock(Properties properties, boolean creative) {
         super(properties);
+        this.creative = creative;
     }
+
+    public boolean isCreative() { return creative; }
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
