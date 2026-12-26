@@ -11,6 +11,8 @@
   "key.universalarmory.previous": "Previous slot",
   "block.universalarmory.armory": "Armory",
   "block.universalarmory.creative_armory": "Creative Armory",
+  "block.universalarmory.holographic_armory": "Holographic Armory",
+  "block.universalarmory.creative_holographic_armory": "Creative Holographic Armory",
   "container.universalarmory.armory": "Armory",
   "itemGroup.universalarmory": "Universal Armory",
   "screen.universalarmory.armory_work": "Armory Workbench",

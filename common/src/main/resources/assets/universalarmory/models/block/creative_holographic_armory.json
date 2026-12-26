@@ -1,0 +1,7 @@
+{
+ "parent": "universalarmory:block/holographic_armory",
+ "textures": {
+  "case": "universalarmory:block/creative_holographic_armory",
+  "particle": "#case"
+ }
+}

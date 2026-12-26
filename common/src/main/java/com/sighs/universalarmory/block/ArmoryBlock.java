@@ -18,19 +18,30 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 public class ArmoryBlock extends BaseEntityBlock {
+    private static final VoxelShape PROJECTOR = box(0, 0, 0, 16, 11, 16);
     private final boolean creative;
+    private final boolean holographic;
 
-    public ArmoryBlock(Properties properties, boolean creative) {
-        super(properties);
+    public ArmoryBlock(Properties properties, boolean creative, boolean holographic) {
+        super(properties.noOcclusion().lightLevel(state -> holographic ? 9 : 0));
         this.creative = creative;
+        this.holographic = holographic;
     }
 
     public boolean isCreative() { return creative; }
+    public boolean isHolographic() { return holographic; }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return holographic ? PROJECTOR : super.getShape(state, level, pos, context);
+    }
 
     @Override
     public RenderShape getRenderShape(BlockState state) {

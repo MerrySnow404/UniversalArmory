@@ -15,6 +15,12 @@ public final class ForgeArmoryClient {
     }
 
     @SubscribeEvent
+    public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ForgeArmoryRegistries.ARMORY_BLOCK_ENTITY.get(),
+                com.sighs.universalarmory.client.render.ArmoryRenderer::new);
+    }
+
+    @SubscribeEvent
     public static void keys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
         for (var key : com.sighs.universalarmory.portable.client.PortableClient.KEYS) event.register(key);
     }

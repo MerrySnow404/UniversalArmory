@@ -50,7 +50,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public final class ArmoryScreen extends ApricityScreen {
+public class ArmoryScreen extends ApricityScreen {
+    protected static final String TEMPLATE = "uams/armory.html";
     private Document document;
     private long documentGeneration = -1;
     private long inventoryGeneration = -1;
@@ -98,7 +99,7 @@ public final class ArmoryScreen extends ApricityScreen {
     private long handledOperation = -1;
 
     public ArmoryScreen() {
-        super("uams/armory.html");
+        super(TEMPLATE);
     }
 
     public void resetBoundView() {
@@ -179,7 +180,7 @@ public final class ArmoryScreen extends ApricityScreen {
         }
     }
 
-    private void bindControls() {
+    protected void bindControls() {
         action("nav-home", () -> navigate(Page.HOME));
         action("nav-inventory", () -> navigate(Page.INVENTORY));
         action("nav-catalogue", () -> navigate(Page.CATALOGUE));
@@ -3072,12 +3073,12 @@ public final class ArmoryScreen extends ApricityScreen {
     }
 
 
-    private void endSession() {
+    protected final void endSession(boolean notifyServer) {
         if (!ended) {
             ended = true;
             closeEquipmentDialog();
             closeContextMenu();
-            ArmoryNetwork.request("close", -1, "", 0, 0);
+            if (notifyServer) ArmoryNetwork.request("close", -1, "", 0, 0);
             ArmoryClientState.close();
             if (Minecraft.getInstance().player != null) {
                 ArmoryManager.unbind(Minecraft.getInstance().player);
@@ -3101,13 +3102,13 @@ public final class ArmoryScreen extends ApricityScreen {
 
     @Override
     public void onClose() {
-        endSession();
+        endSession(true);
         super.onClose();
     }
 
     @Override
     public void removed() {
-        endSession();
+        endSession(true);
         super.removed();
     }
 

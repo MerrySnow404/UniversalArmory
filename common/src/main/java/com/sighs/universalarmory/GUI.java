@@ -1,6 +1,8 @@
 package com.sighs.universalarmory;
 
+import com.sighs.universalarmory.block.ArmoryBlock;
 import com.sighs.universalarmory.gui.ArmoryScreen;
+import com.sighs.universalarmory.gui.HolographicArmory;
 import net.minecraft.client.Minecraft;
 
 public final class GUI {
@@ -12,6 +14,7 @@ public final class GUI {
     }
 
     public static void close() {
+        HolographicArmory.closeProjection();
         Minecraft.getInstance().setScreen(null);
     }
 
@@ -21,9 +24,12 @@ public final class GUI {
                 || !(minecraft.level.getBlockEntity(pos) instanceof com.sighs.universalarmory.block.entity.ArmoryBlockEntity armory)) {
             return;
         }
+        HolographicArmory.replaceActive();
         com.sighs.universalarmory.armory.ArmoryManager.bind(minecraft.player, armory);
         com.sighs.universalarmory.armory.ArmoryClientState.begin(pos);
-        if (minecraft.screen instanceof ArmoryScreen screen) {
+        if (armory.getBlockState().getBlock() instanceof ArmoryBlock block && block.isHolographic()) {
+            HolographicArmory.project(armory);
+        } else if (minecraft.screen instanceof ArmoryScreen screen) {
             screen.resetBoundView();
         } else {
             open();

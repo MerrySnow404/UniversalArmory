@@ -1,8 +1,7 @@
 {
-  "parent": "universalarmory:block/armory",
-  "textures": {
-    "bottom": "minecraft:block/crying_obsidian",
-    "side": "minecraft:block/respawn_anchor_side4",
-    "top": "minecraft:block/crafting_table_top"
-  }
+ "parent": "universalarmory:block/armory",
+ "textures": {
+  "case": "universalarmory:block/creative_armory",
+  "particle": "#case"
+ }
 }

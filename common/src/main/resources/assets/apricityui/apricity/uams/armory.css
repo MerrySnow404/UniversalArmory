@@ -9,6 +9,26 @@ body {
   overflow: hidden;
 }
 
+#projection-input { display: none; }
+.ua-hologram #projection-input { display: flex; }
+.ua-app.ua-hologram {
+  --canvas: rgba(3, 21, 39, 0.76);
+  --surface: rgba(9, 47, 71, 0.82);
+  --surface-deep: rgba(2, 24, 45, 0.90);
+  --surface-raised: rgba(15, 64, 89, 0.94);
+  --ink: #e2ffff;
+  --ink-muted: #9dcddd;
+  --accent: #58f5f5;
+  --ink-on-accent: #032331;
+  --line: #337995;
+  box-sizing: border-box;
+  border: 3px solid var(--accent);
+  background-color: var(--canvas);
+}
+.ua-app.ua-hologram.ua-infinite { --accent: #e3b2ff; --line: #9977ce; }
+.ua-hologram .ua-topbar { border-bottom: 2px solid var(--accent); }
+.ua-hologram .ua-statusbar { border-top: 2px solid var(--accent); }
+
 .ua-app {
   height: 100vh;
   display: flex;
