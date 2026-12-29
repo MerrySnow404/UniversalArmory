@@ -24,6 +24,10 @@ public final class ArmoryRenderer implements BlockEntityRenderer<ArmoryBlockEnti
     @Override
     public void render(ArmoryBlockEntity entity, float partialTick, PoseStack poses, MultiBufferSource buffers,
                        int light, int overlay) {
+        if (entity.wall != null && entity.wall.origin().equals(entity.getBlockPos())) {
+            com.sighs.universalarmory.client.wall.Blueprint.render(entity, poses, buffers, partialTick);
+            return;
+        }
         var state = entity.getBlockState();
         if (!(state.getBlock() instanceof ArmoryBlock block)) return;
         if (block.isCreative()) {

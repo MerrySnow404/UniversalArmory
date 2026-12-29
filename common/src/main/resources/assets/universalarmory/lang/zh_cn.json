@@ -1,4 +1,6 @@
 {
+  "block.universalarmory.wall_armory": "壁挂式军械库",
+  "wall.tip": "右键墙面对角两点 · 潜行右键重置 · 3×2 / 4×2 / 4×3 / 5×3",
   "item.universalarmory.portable_armament": "便携武装",
   "portable.tip": "潜行右键连接军械库 · 右键编排 · %s 武装模式",
   "portable.link": "军械库 %s · 已配置 %s 行",

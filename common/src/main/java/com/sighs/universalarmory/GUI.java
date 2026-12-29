@@ -27,7 +27,9 @@ public final class GUI {
         HolographicArmory.replaceActive();
         com.sighs.universalarmory.armory.ArmoryManager.bind(minecraft.player, armory);
         com.sighs.universalarmory.armory.ArmoryClientState.begin(pos);
-        if (armory.getBlockState().getBlock() instanceof ArmoryBlock block && block.isHolographic()) {
+        if (armory.wall != null) {
+            minecraft.setScreen(new com.sighs.universalarmory.client.wall.WallView(armory));
+        } else if (armory.getBlockState().getBlock() instanceof ArmoryBlock block && block.isHolographic()) {
             HolographicArmory.project(armory);
         } else if (minecraft.screen instanceof ArmoryScreen screen) {
             screen.resetBoundView();

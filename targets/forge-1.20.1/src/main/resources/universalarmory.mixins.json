@@ -8,7 +8,7 @@
     "PortableHandMixin", "PortableServerMixin", "PortableAmmoMixin", "PortableGunMixin", "PortableDrawMixin", "PerkAmmoMixin", "PerkBulletMixin", "PerkChamberMixin", "PerkScriptMixin", "PerkCollisionMixin", "PerkLootMixin", "PerkMeleeMixin", "PerkRateMixin", "PerkCoolingMixin"
   ],
   "client": [
-    "PortableKeyboardMixin", "PortableMouseMixin", "PortableUseMixin"
+    "WallCameraMixin", "PortableKeyboardMixin", "PortableMouseMixin", "PortableUseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

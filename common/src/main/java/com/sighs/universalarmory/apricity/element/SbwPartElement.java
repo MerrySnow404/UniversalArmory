@@ -20,7 +20,7 @@ import java.util.*;
 
 public final class SbwPartElement extends MinecraftElement {
     private record Vertex(Vector3f point, float u, float v) {}
-    private record Face(Vertex[] vertices, float depth, int shade) {}
+    private record Face(Vertex[] vertices, float depth, int shade, boolean front) {}
     private record Mesh(List<Face> faces, Vector3f center, float width, float height) {}
     private record Key(ResourceLocation model, String bone) {}
     private static final Map<Key, Mesh> CACHE = new HashMap<>();
@@ -34,8 +34,7 @@ public final class SbwPartElement extends MinecraftElement {
         texture = new ResourceLocation(id.getNamespace(), "textures/item/" + id.getPath() + ".png");
     }
 
-    public static void append(Document document, Element row, AttachmentWorkspace.Variant slot, int value, String css) {
-        var key = new Key(slot.model(), slot.bone(value));
+    private static Mesh mesh(Key key) {
         Mesh mesh = null;
         try {
             var models = (Map<?, ?>) Class.forName("software.bernie.geckolib.cache.GeckoLibCache").getMethod("getBakedModels").invoke(null);
@@ -55,6 +54,28 @@ public final class SbwPartElement extends MinecraftElement {
             CACHE.put(key, null);
             LoggerFactory.getLogger(SbwPartElement.class).warn("Cannot load SBW preview {}", key, ex);
         }
+        return mesh;
+    }
+
+    public static boolean renderMounted(ResourceLocation id, String bone, PoseStack pose,
+                                        net.minecraft.client.renderer.MultiBufferSource buffers, float size) {
+        Mesh mesh = mesh(new Key(id, bone));
+        if (mesh == null) return false;
+        var texture = new ResourceLocation(id.getNamespace(), "textures/item/" + id.getPath() + ".png");
+        var out = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(texture));
+        float scale = size / Math.max(mesh.width, mesh.height);
+        for (var face : mesh.faces) for (var v : face.vertices) {
+            out.vertex(pose.last().pose(), scale * (v.point.x - mesh.center.x), scale * (v.point.y - mesh.center.y), scale * (v.point.z - mesh.center.z))
+                    .color(face.shade, face.shade, face.shade, 255).uv(v.u, v.v)
+                    .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                    .uv2(net.minecraft.client.renderer.LightTexture.FULL_BRIGHT).normal(pose.last().normal(), 0, 0, 1).endVertex();
+        }
+        return true;
+    }
+
+    public static void append(Document document, Element row, AttachmentWorkspace.Variant slot, int value, String css) {
+        var key = new Key(slot.model(), slot.bone(value));
+        Mesh mesh = mesh(key);
         Element element;
         if (mesh == null) {
             element = Element.init(document.createElement("span"));
@@ -84,7 +105,7 @@ public final class SbwPartElement extends MinecraftElement {
             RenderSystem.setShaderTexture(0, texture);
             var buffer = Tesselator.getInstance().getBuilder();
             buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
-            for (var face : mesh.faces) for (var v : face.vertices) {
+            for (var face : mesh.faces) if (face.front) for (var v : face.vertices) {
                 float x = (float)pos.x + w * .5f + scale * (v.point.x - mesh.center.x);
                 float y = (float)pos.y + h * .5f - scale * (v.point.y - mesh.center.y);
                 buffer.vertex(pose.last().pose(), x, y, 0).color(face.shade, face.shade, face.shade, 255).uv(v.u, v.v).endVertex();
@@ -138,7 +159,7 @@ public final class SbwPartElement extends MinecraftElement {
         private void face(Object quad) throws ReflectiveOperationException {
             var transform = pose.last().pose();
             var normal = transform.transformDirection(new Vector3f((Vector3f)read(quad, "normal"))).normalize();
-            if (normal.z < 0) return;
+            boolean front = normal.z >= 0;
             var points = new Vertex[4];
             int index = 0;
             float depth = 0;
@@ -149,7 +170,7 @@ public final class SbwPartElement extends MinecraftElement {
                 points[index++] = new Vertex(p, (float)read(v, "texU"), (float)read(v, "texV"));
             }
             int shade = Math.min(255, Math.round(185 + 55 * normal.y + 39 * normal.z - 20 * normal.x));
-            faces.add(new Face(points, depth, shade));
+            faces.add(new Face(points, depth, shade, front));
         }
     }
 }

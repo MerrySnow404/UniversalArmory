@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["III", "PBP", "IRI"],
+  "key": {
+    "I": {"item":"minecraft:iron_ingot"},
+    "P": {"item":"minecraft:paper"},
+    "B": {"item":"minecraft:blue_dye"},
+    "R": {"item":"minecraft:redstone"}
+  },
+  "result": {"item":"universalarmory:wall_armory"}
+}

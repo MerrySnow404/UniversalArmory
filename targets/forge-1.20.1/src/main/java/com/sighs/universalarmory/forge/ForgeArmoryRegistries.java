@@ -27,9 +27,11 @@ final class ForgeArmoryRegistries {
     private static final RegistryObject<ArmoryBlock> CREATIVE_ARMORY = armory("creative_armory", true, false);
     private static final RegistryObject<ArmoryBlock> HOLOGRAPHIC = armory("holographic_armory", false, true);
     private static final RegistryObject<ArmoryBlock> CREATIVE_HOLOGRAPHIC = armory("creative_holographic_armory", true, true);
+    private static final RegistryObject<com.sighs.universalarmory.wall.WallBlock> WALL = BLOCKS.register("wall_armory", com.sighs.universalarmory.wall.WallBlock::new);
+    static { ITEMS.register("wall_armory", () -> new com.sighs.universalarmory.wall.WallItem(WALL.get())); }
     static final RegistryObject<BlockEntityType<ArmoryBlockEntity>> ARMORY_BLOCK_ENTITY = BLOCK_ENTITIES.register("armory",
             () -> BlockEntityType.Builder.of(ArmoryBlockEntity::new, ARMORY.get(), CREATIVE_ARMORY.get(),
-                    HOLOGRAPHIC.get(), CREATIVE_HOLOGRAPHIC.get()).build(null));
+                    HOLOGRAPHIC.get(), CREATIVE_HOLOGRAPHIC.get(), WALL.get()).build(null));
     static final RegistryObject<Item> PORTABLE = ITEMS.register("portable_armament",
             com.sighs.universalarmory.portable.PortableItem::new);
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("armory", () -> CreativeModeTab.builder()

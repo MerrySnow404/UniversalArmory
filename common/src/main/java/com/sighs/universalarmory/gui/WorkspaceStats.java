@@ -11,7 +11,14 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.EnumMap;
 
-final class WorkspaceStats {
+public final class WorkspaceStats {
+    public record Reading(String label, double value, double scale, String symbol) {}
+
+    public static java.util.List<Reading> readings(ItemStack stack, GunData data) {
+        var stats = new WorkspaceStats(stack, data);
+        return stats.values.entrySet().stream().map(e -> new Reading(e.getKey().label, e.getValue(), e.getKey().scale, e.getKey().name())).toList();
+    }
+
     enum Metric {
         PITCH("垂直后坐力", 5, true), YAW("水平后坐力", 5, true),
         ADS("瞄准时间", 1, true), WEIGHT("重量", 15, true),

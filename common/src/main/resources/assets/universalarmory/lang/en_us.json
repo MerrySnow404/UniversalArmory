@@ -1,4 +1,6 @@
 {
+  "block.universalarmory.wall_armory": "Wall Armory",
+  "wall.tip": "Use on opposite corners · Sneak-use to reset · 3×2 / 4×2 / 4×3 / 5×3",
   "item.universalarmory.portable_armament": "Portable Armament",
   "portable.tip": "Sneak-use to pair · Use to configure · %s armed mode",
   "portable.link": "Armory %s · %s rows",

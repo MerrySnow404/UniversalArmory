@@ -21,6 +21,12 @@ public final class ForgeArmoryClient {
     }
 
     @SubscribeEvent
+    public static void reload(net.minecraftforge.client.event.RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                manager -> com.sighs.universalarmory.client.wall.Blueprint.reload());
+    }
+
+    @SubscribeEvent
     public static void keys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
         for (var key : com.sighs.universalarmory.portable.client.PortableClient.KEYS) event.register(key);
     }
