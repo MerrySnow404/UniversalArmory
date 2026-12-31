@@ -37,7 +37,38 @@ public final class ArmoryRequestHandler {
             switch (action) {
                 case "refresh" -> { }
                 case "deposit" -> ArmoryTransfers.deposit(player, armory, slot, amount);
+                case "deposit-stacks" -> {
+                    int[] slots = options.getCompound("Operation").getIntArray("Slots");
+                    if (slots.length == 0 || slots.length > player.getInventory().items.size())
+                        throw new IllegalArgumentException("未选择物品");
+                    var tx = new ArmoryTransaction(player, armory);
+                    for (int index : slots) {
+                        if (index < 0 || index >= player.getInventory().items.size()) throw new IllegalArgumentException("无效槽位");
+                        var stack = tx.inventory(index);
+                        if (stack.isEmpty() || stack.save(new CompoundTag()).hashCode() != options.getCompound("Operation").getInt("Stack" + index))
+                            throw new IllegalArgumentException("背包已变化，请重新选择");
+                        tx.storage().deposit(stack);
+                        tx.setInventory(index, ItemStack.EMPTY);
+                    }
+                    tx.commit();
+                    notice = "已入库  ×" + slots.length + " 组";
+                }
                 case "withdraw" -> ArmoryTransfers.withdraw(player, armory, entryId, amount);
+                case "withdraw-selected" -> {
+                    var selected = options.getCompound("Operation").getList("Selected", Tag.TAG_COMPOUND);
+                    if (selected.isEmpty() || selected.size() > player.getInventory().items.size())
+                        throw new IllegalArgumentException("每批可取 1~36 项");
+                    var tx = new ArmoryTransaction(player, armory);
+                    var seen = new java.util.HashSet<String>();
+                    for (var tag : selected) {
+                        var item = (CompoundTag) tag;
+                        String id = item.getString("Id");
+                        if (!seen.add(id)) throw new IllegalArgumentException("重复条目");
+                        tx.withdrawOne(id, item.getString("Key"));
+                    }
+                    tx.commit();
+                    notice = "已取出  ×" + selected.size();
+                }
                 case "supply-ammo" -> {
                     CompoundTag operation = options.getCompound("Operation");
                     ArmoryTransfers.supplyAmmo(player, armory, operation.getString("Ammo"), operation.getInt("Amount"));
@@ -48,6 +79,7 @@ public final class ArmoryRequestHandler {
                 default -> throw new IllegalArgumentException("Unsupported inventory action");
             }
             CompoundTag query = options.copy();
+            if (!action.equals("refresh")) query.remove("WallQuote");
             if (operationResult != null) {
                 query.putString("FocusKey", operationResult.key());
             }
@@ -110,6 +142,20 @@ public final class ArmoryRequestHandler {
         result.putInt("AttachmentCount", attachmentCount);
         result.putInt("VariantCount", storage.size());
         result.putString("TotalQuantity", storage.totalQuantity().toString());
+        if (options.contains("WallAmmo")) {
+            String id = options.getString("WallAmmo");
+            BigInteger total = inventory.stream().filter(e -> e.kind() == ArmoryItemIdentity.Kind.AMMO && id.equals(e.ammoId()))
+                    .map(ArmoryEntry::quantity).reduce(BigInteger.ZERO, BigInteger::add);
+            result.putString("WallAmmoCount", storage.isCreative() ? "∞" : total.toString());
+        }
+        CompoundTag quote = options.getCompound("WallQuote");
+        if (quote.contains("Recipe")) {
+            int batches = quote.getInt("Batches");
+            if (batches < 1 || batches > 64) throw new IllegalArgumentException("无效批数");
+            var recipe = ArmoryEquipmentService.recipe(player, quote.getString("Recipe"));
+            var tx = new ArmoryTransaction(player, armory);
+            result.putLongArray("WallMissing", tx.missing(ArmoryEquipmentService.ingredients(recipe, batches)));
+        }
 
         int sourceGuns = 0;
         int sourceAmmo = 0;

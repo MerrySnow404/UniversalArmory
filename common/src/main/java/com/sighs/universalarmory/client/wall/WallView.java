@@ -19,6 +19,8 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.lwjgl.glfw.GLFW.*;
+
 public final class WallView extends Screen {
     public final Wall wall;
     final ArmoryBlockEntity root;
@@ -26,10 +28,60 @@ public final class WallView extends Screen {
     private long opened = System.nanoTime(), closing, generation, messageUntil;
     private float departure;
     private int page, stockTotal;
-    private List<String> stockTypes = List.of();
-    private boolean pending;
+    List<String> stockTypes = List.of();
+    boolean pending;
+    Depot depot = new Depot(this);
+    final Batch batch = new Batch(this);
+    Order order;
+    String ammoStock = "0";
     private final int[] homePages = new int[SIDE];
     private int gridPage;
+    private record ReturnPage(Depot depot, int row, int active, int grid, int page, Order order, ArmoryEntry gun,
+                              String tab, String query, boolean available, boolean starred, int partPage, float x, float y) {}
+    private ReturnPage previous;
+    ItemStack compatible = ItemStack.EMPTY;
+    PartRack.Part hotPart;
+    void lookup(ItemStack part, int source) {
+        if (pending || ArmoryItemIdentity.kind(part)!=ArmoryItemIdentity.Kind.ATTACHMENT) return;
+        if (previous==null) previous=new ReturnPage(depot,row,activeRow,gridPage,page,order,focus,rack.tab,rack.query,
+                rack.available,rack.starred,rack.page,fromX,fromY);
+        compatible=part.copy();
+        order=null;
+        focus=null;
+        carrying=flying=hotPart=null;
+        searching=rotating=false;
+        depot=new Depot(this);
+        openRow(source);
+    }
+    private void restore() {
+        var saved=previous;
+        previous=null;
+        compatible=ItemStack.EMPTY;
+        depot=saved.depot;
+        activeRow=saved.active;
+        row=saved.row;
+        gridPage=saved.grid;
+        page=saved.page;
+        stock.clear();
+        hits.clear();
+        order=saved.order;
+        focus=saved.gun;
+        fromX=saved.x; fromY=saved.y;
+        if (focus!=null) {
+            anchors.clear();
+            rack.load(focus,null,true);
+            rack.select(saved.tab);
+            rack.query=saved.query;
+            rack.available=saved.available;
+            rack.starred=saved.starred;
+            rack.filter();
+            rack.page=Math.min(saved.partPage,rack.pages()-1);
+            bench.load(true);
+            yaw=pitch=targetYaw=targetPitch=0;
+            zoom=targetZoom=1;
+        }
+        if (order!=null) order.quote(); else refresh();
+    }
     int activeRow = 1;
     private int hoveringRow = -1;
     private long hoverStart;
@@ -38,6 +90,7 @@ public final class WallView extends Screen {
     final List<Hit> hits = new ArrayList<>();
     final List<ArmoryEntry> stock = new ArrayList<>();
     final PartRack rack = new PartRack();
+    final Workbench bench = new Workbench(this);
     PartRack.Part carrying, submitted, flying;
     long flight, returning;
     float fromX, fromY, partX, partY;
@@ -53,10 +106,11 @@ public final class WallView extends Screen {
     static final int SIDE = 4, CELLS = SIDE * SIDE, TOP = 40, HEIGHT = 138;
     static final int FOOTER = TOP + SIDE * HEIGHT;
     int row = -1;
-    String filter = "", message = "";
+    String message = "";
     ArmoryEntry focus;
     float yaw, pitch, zoom = 1, targetYaw, targetPitch, targetZoom = 1;
-    long transition, turn;
+    long transition, turn, waitStart;
+    int direction=1;
     int moving = -1;
     boolean bag;
     private double mx, my;
@@ -71,7 +125,7 @@ public final class WallView extends Screen {
         if (spinning != slot) { spinning = slot; spinStart = System.nanoTime(); }
         return -28 + (System.nanoTime() - spinStart) / 8_000_000f % 360;
     }
-    void openBag() { bag = true; turn = System.nanoTime(); gridPage = 0; }
+    void openBag() { if (!pending) { bag = true; depot.reset(); restart(); } }
     float pointerX() { return u(); }
     float pointerY() { return v(); }
     float lift(int index, boolean over) {
@@ -106,11 +160,16 @@ public final class WallView extends Screen {
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() {
         if (closing != 0 || returning != 0) return;
-        if (focus != null || bag || row != -1) { back(); return; }
+        if (order != null || depot.modal() || focus != null || bag || row != -1) { back(); return; }
         departure = travel();
         closing = System.nanoTime();
     }
     void back() {
+        if (order != null) { if (!pending) { order = null; message = ""; } hits.clear(); return; }
+        if (focus != null && bench.back()) { carrying = null; pointClick = null; rotating = false; message = ""; return; }
+        if (depot.back()) { message = ""; hits.clear(); return; }
+        if (pending && focus == null) return;
+        if (batch.back()) { message=""; return; }
         carrying = null;
         searching = rotating = false;
         spinning = -1;
@@ -122,11 +181,13 @@ public final class WallView extends Screen {
             hits.clear();
             submitted = flying = null;
         }
-        else if (bag) bag = false;
+        else if (previous!=null) restore();
+        else if (bag) { bag = false; depot.reset(); }
         else {
-            boolean resetStock = row == 0 && (!filter.isEmpty() || page != 0 || pending || homePages[0] * SIDE >= STOCK_BATCH);
-            row = -1; filter = "";
-            if (resetStock) { homePages[0] = 0; requestBatch(0); }
+            row = -1;
+            depot.reset();
+            stock.clear();
+            requestBatch(homePages[0] * SIDE / STOCK_BATCH);
         }
     }
     @Override public void removed() {
@@ -154,41 +215,93 @@ public final class WallView extends Screen {
         var result = ArmoryClientState.snapshot();
         if (!result.contains("ResponseId")) return;
         pending = false;
-        if (result.contains("Error")) { submitted = null; notice(result.getString("Error")); return; }
+        batch.response(!result.contains("Error"));
+        if (result.contains("Error")) { submitted = null; error(result.getString("Error")); return; }
+        if (result.contains("Notice")) notice(result.getString("Notice"));
+        ammoStock = result.getString("WallAmmoCount");
+        if (result.contains("WallMissing") && order != null) order.missing = result.getLongArray("WallMissing");
         page = result.getInt("Page");
         stockTotal = result.getInt("MatchCount");
         stockTypes = result.getCompound("TypeCounts").getAllKeys().stream().filter(s -> !s.isEmpty()).sorted().toList();
         stock.clear();
         for (var entry : result.getList("Entries", Tag.TAG_COMPOUND)) stock.add(entry((CompoundTag)entry));
-        if (focus == null || returning != 0) return;
+        if (result.getCompound("OperationResult").getString("Action").equals("craft")) {
+            notice("已制作  ×" + result.getCompound("OperationResult").getString("Quantity"));
+            order = null;
+            if (stored()) refresh();
+            return;
+        }
+        if (focus == null || returning != 0 || !stored() || order != null) return;
         if (result.contains("OperationResult")) {
             focus = entry(result.getCompound("OperationResult"));
             anchors.clear();
-            flying = submitted;
-            flight = System.nanoTime();
         }
         carrying = null;
-        submitted = null;
         rack.load(focus, result, false);
+        bench.load(false);
+        if (result.contains("OperationResult")) {
+            flying = submitted;
+            flight = System.nanoTime();
+            notice(switch (result.getCompound("OperationResult").getString("Action")) {
+                case "install" -> "已安装";
+                case "uninstall" -> "已拆下";
+                case "reload" -> "已补弹";
+                default -> "配置已应用";
+            });
+        }
+        submitted = null;
     }
     private ArmoryEntry entry(CompoundTag n) {
         return new ArmoryEntry(n.getString("Key"), ItemStack.of(n.getCompound("Item")), new BigInteger(n.getString("Quantity")),
-                List.of(n.getString("Id")), ArmoryEntry.Origin.INVENTORY, -1);
+                n.getString("Id").isEmpty() ? List.of() : List.of(n.getString("Id")),
+                n.contains("Origin") ? ArmoryEntry.Origin.valueOf(n.getString("Origin")) : ArmoryEntry.Origin.INVENTORY, n.getInt("RecentOrder"));
     }
-    private void notice(String text) { message = text; messageUntil = System.nanoTime() + 2_500_000_000L; }
+    boolean failed;
+    long notified;
+    void notice(String text) {
+        failed=false;
+        message = text == null || text.isBlank() ? "当前不可用" : text;
+        notified = System.nanoTime();
+        messageUntil = notified + 2_500_000_000L;
+    }
+    void error(String text) { notice(text); failed=true; }
     private void configure() {
         var data = ArmoryQueryCodec.encode(ArmoryQuery.Filter.forKind(ArmoryItemIdentity.Kind.GUN), ArmoryQuery.Sort.ID, false, STOCK_BATCH);
-        if (row == 0 && !filter.isEmpty()) {
-            var types = new net.minecraft.nbt.ListTag();
-            types.add(net.minecraft.nbt.StringTag.valueOf(filter));
-            data.put("Types", types);
-        }
+        if (row >= 0) depot.configure(data);
+        if (focus != null) data.putString("WallAmmo", focus.ammoId());
+        if (order != null && order.item.kind() == ArmoryItemIdentity.Kind.AMMO) data.putString("WallAmmo", order.item.ammoId());
         if (focus != null && stored()) data.putString("FocusKey", focus.key());
         ArmoryClientState.configure(data);
+        waitStart=System.nanoTime();
         pending = true;
     }
-    private void refresh() { configure(); ArmoryNetwork.request("refresh", -1, "", 0, page); }
+    void refresh() { configure(); ArmoryNetwork.request("refresh", -1, "", 0, page); }
+    void quote(CompoundTag quote) {
+        configure();
+        var options = ArmoryClientState.options();
+        options.put("WallQuote", quote);
+        ArmoryClientState.configure(options);
+        ArmoryNetwork.request("refresh", -1, "", 0, page);
+    }
+    void send(String action, CompoundTag operation) {
+        if (pending) return;
+        configure();
+        ArmoryNetwork.operate(action,"",operation,page);
+    }
+    void openOrder(ArmoryEntry item) {
+        if (pending || item == null) return;
+        searching = false;
+        hits.clear();
+        order = new Order(this,item);
+        order.quote();
+    }
     void inspect(ArmoryEntry gun, int slot) {
+        if (gun.kind() != ArmoryItemIdentity.Kind.GUN) {
+            com.sighs.universalarmory.favorite.RecentViews.record(gun.stack());
+            Blueprint.invalidateFavorites();
+            openOrder(gun);
+            return;
+        }
         if (pending || focus != null) return;
         java.util.Arrays.fill(lifts, 0);
         fromX = 320 + 240 * (slot % SIDE);
@@ -204,16 +317,27 @@ public final class WallView extends Screen {
         Blueprint.invalidateFavorites();
         spinning = -1;
         rack.load(gun, null, true);
-        if (stored()) refresh();
+        bench.load(true);
+        refresh();
     }
-    boolean stored() { return focus != null && !focus.inventoryIds().isEmpty(); }
+    boolean stored() { return focus != null && focus.origin() == ArmoryEntry.Origin.INVENTORY && !focus.inventoryIds().isEmpty(); }
+    void favoritePart(PartRack.Part part) {
+        if (!part.physical()) return;
+        toggleStar(part.model());
+        rack.readStars();
+        if (rack.starred) rack.filter();
+    }
     void favorite(ArmoryEntry gun) {
+        toggleStar(gun.stack());
+        if (!pending && row >= 0 && (row==2 || depot.starred())) refresh();
+    }
+    private void toggleStar(ItemStack stack) {
         var repo = Favorites.global();
-        var stack = gun.stack();
         boolean remove = repo.containsFavorite(stack);
         boolean ok = remove ? repo.removeFavorite(stack) : repo.addFavorite(stack);
         notice(ok ? remove ? "已取消收藏" : "已挂入收藏夹" : "无法更改收藏");
         Blueprint.invalidateFavorites();
+
     }
     void take() {
         if (pending || !stored()) return;
@@ -225,12 +349,19 @@ public final class WallView extends Screen {
         configure();
         ArmoryNetwork.request("withdraw", -1, id, 1, page);
     }
-    void put(int slot) {
-        if (pending) return;
+    void withdraw(ArmoryEntry item, int amount) {
+        if (pending || item.inventoryIds().isEmpty() || item.origin()!=ArmoryEntry.Origin.INVENTORY) return;
+        order = null;
+        hits.clear();
         configure();
-        ArmoryNetwork.request("deposit", slot, "", 1, page);
-        transition = System.nanoTime();
-        bag = false;
+        ArmoryNetwork.request("withdraw",-1,item.inventoryIds().get(0),amount,page);
+    }
+    void applyCode(String code) {
+        if (pending || !stored()) return;
+        var op = new CompoundTag();
+        op.putString("Code",code);
+        configure();
+        ArmoryNetwork.operate("apply-code",focus.inventoryIds().get(0),op,page);
     }
     void operate(String action, CompoundTag part) {
         if (pending || !stored()) return;
@@ -247,7 +378,8 @@ public final class WallView extends Screen {
         } else if (part != null) {
             op.putString("Slot", part.getString("Type"));
             op.putString("Attachment", part.getString("Id"));
-            if (part.getBoolean("Craftable") && part.getLong("Idle") == 0) op.putString("Recipe", part.getString("Recipe"));
+            if (part.contains("Source")) op.putString("Source",part.getString("Source"));
+            else if (action.equals("install") && part.getBoolean("Craftable") && part.getLong("Idle") == 0) op.putString("Recipe", part.getString("Recipe"));
         }
         configure();
         ArmoryNetwork.operate(action, focus.inventoryIds().get(0), op, page);
@@ -255,7 +387,7 @@ public final class WallView extends Screen {
     private final int[] homeCounts = new int[SIDE];
     private int gridCount;
     private boolean overview() { return !bag && row < 0; }
-    int count(int source, int localSize) { return source == 0 ? stockTotal : localSize; }
+    int count(int source, int localSize) { return row >= 0 || source == 0 ? stockTotal : localSize; }
     int currentPage() { return overview() ? homePages[activeRow] : gridPage; }
     private static int pages(int total, int size) { return Math.max(1, (total + size - 1) / size); }
     int pages() { return overview() ? pages(homeCounts[activeRow], SIDE) : pages(gridCount, CELLS); }
@@ -271,7 +403,7 @@ public final class WallView extends Screen {
             gridPage = Math.min(gridPage, pages(total, CELLS) - 1);
             start = gridPage * CELLS;
         }
-        return source == 0 ? start - page * STOCK_BATCH : start;
+        return row >= 0 || source == 0 ? start - page * STOCK_BATCH : start;
     }
     void trackRow() {
         int lane = v() >= TOP && v() < FOOTER && u() >= 40 && u() < 1160 ? (int)((v() - TOP) / HEIGHT) : -1;
@@ -290,8 +422,11 @@ public final class WallView extends Screen {
         if (overview()) homePages[source] = next;
         else gridPage = next;
         moving = source;
+        direction=step;
+        hits.clear();
+        batch.frame();
         turn = System.nanoTime();
-        if (source == 0) {
+        if (row >= 0 || source == 0) {
             int batch = next * (overview() ? SIDE : CELLS) / STOCK_BATCH;
             if (batch != page) requestBatch(batch);
         }
@@ -304,17 +439,15 @@ public final class WallView extends Screen {
         if (pending) return;
         message = "";
         activeRow = row = index;
-        filter = "";
-        gridPage = 0;
-        if (row == 0 && page != 0) requestBatch(0);
+        depot.reset();
+        depot.apply();
     }
-    void nextType(List<ArmoryEntry> list) {
-        if (pending) return;
-        var types = row == 0 ? stockTypes : list.stream().map(ArmoryEntry::type).filter(s -> !s.isBlank()).distinct().sorted().toList();
-        int next = types.indexOf(filter) + 1;
-        filter = next < types.size() ? types.get(next) : "";
+    void restart() {
+        hits.clear();
+        turn = System.nanoTime();
+        moving = row;
         gridPage = 0;
-        if (row == 0) requestBatch(0);
+        if (!bag) { stock.clear(); requestBatch(0); }
     }
     private float u() { return (float)(600 + (mx / width - .5) * 1200 * aspect() * wall.height() / wall.width() / coverage()); }
     private float v() { return (float)(360 + (my / height - .5) * 720 / coverage()); }
@@ -322,7 +455,7 @@ public final class WallView extends Screen {
     @Override public void mouseMoved(double x, double y) { mx = x; my = y; }
     @Override public boolean mouseClicked(double x, double y, int button) {
         mouseMoved(x, y);
-        if (returning != 0 || submitted != null) return true;
+        if (returning != 0 || submitted != null || pending && button == 0) return true;
         if (button == 1 && searching) { searching = false; return true; }
         pointClick = null;
         searching = false;
@@ -331,7 +464,7 @@ public final class WallView extends Screen {
         if (button == 1) { onClose(); return true; }
         if (travel() != 1 || button != 0) return true;
         startX = u(); startY = v(); dragged = false;
-        rotating = focus != null && overGun();
+        rotating = order == null && focus != null && overGun();
         for (var h : hits) if (over(h)) {
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4f, .35f));
             if (rotating) pointClick = h.action;
@@ -354,28 +487,26 @@ public final class WallView extends Screen {
         rotating = false;
         if (pointClick != null && !dragged && button == 0 && Math.hypot(u() - startX, v() - startY) <= 5) pointClick.run();
         pointClick = null;
+        bench.release(button == 0 && overGun());
         var part = carrying;
         carrying = null;
-        if (part != null && stored() && (dragged ? overGun() : Math.hypot(u() - startX, v() - startY) <= 5)) {
-            if (!part.usable()) notice(part.option().getString("Reason"));
-            else if (!part.installed() || part.bone() == null) {
-                operate(part.installed() ? "uninstall" : "install", part.option());
-                if (pending) submitted = part;
-            }
-        }
+        if (part != null && focus != null && !pending && (dragged ? overGun() : Math.hypot(u() - startX, v() - startY) <= 5))
+            bench.choose(part);
         return true;
     }
     @Override public boolean mouseScrolled(double x, double y, double delta) {
-        if (carrying != null || returning != 0 || submitted != null) return true;
+        if (carrying != null || bench.draggingSource() || returning != 0 || submitted != null) return true;
         mouseMoved(x, y);
         if (travel() != 1) return true;
         int step = delta > 0 ? -1 : 1;
+        if (order != null) { order.scroll(step); return true; }
+        if (depot.modal() || batch.modal()) return true;
         if (focus == null) {
             if (overview() && v() >= TOP && v() < FOOTER) activeRow = (int)((v() - TOP) / HEIGHT);
             turnPage(step);
         }
         else if (overGun()) targetZoom = Mth.clamp(targetZoom + (float)delta * .08f, .65f, 1.15f);
-        else if (u() > 728) rack.turn(step);
+        else if (u() > 728) bench.turn(step);
         return true;
     }
     private boolean overGun() { return Math.abs(u() - 378) <= 340 && Math.abs(v() - 312) <= 211; }
@@ -383,16 +514,76 @@ public final class WallView extends Screen {
     boolean turning() { return rotating && dragged; }
     void pick(PartRack.Part part, float x, float y) {
         partX = x; partY = y;
-        if (!stored()) notice("图纸样本，请从库存选择实物改装");
-        else if (!pending) carrying = part;
+        if (!pending) carrying = part;
+    }
+    private void shortcut(int key,int modifiers) {
+        boolean enter=key==GLFW_KEY_ENTER || key==GLFW_KEY_KP_ENTER;
+        if (batch.modal()) { if (enter) batch.submit(); return; }
+        if (depot.modal()) {
+            if (enter) { if (depot.panel) depot.apply(); else depot.commit(); }
+            return;
+        }
+        boolean ctrl=(modifiers & GLFW_MOD_CONTROL)!=0 || hasControlDown();
+        boolean shift=(modifiers & GLFW_MOD_SHIFT)!=0 || hasShiftDown();
+        boolean grid=batch.grid();
+        if (grid && key==GLFW_KEY_M) { if (batch.active) batch.exit(); else batch.start(); return; }
+        if (grid && ctrl && key==GLFW_KEY_A) { batch.all(); return; }
+        if (grid && row==3 && key==GLFW_KEY_DELETE) { batch.delete(); return; }
+        int step=switch (key) {
+            case GLFW_KEY_PAGE_UP,GLFW_KEY_LEFT -> -1;
+            case GLFW_KEY_PAGE_DOWN,GLFW_KEY_RIGHT -> 1;
+            default -> 0;
+        };
+        if (step!=0 && order==null) {
+            if (focus==null) turnPage(step); else bench.turn(step);
+            return;
+        }
+        if (batch.active) {
+            if (enter && (bag || row==0)) batch.transfer();
+            if (!ctrl && key==GLFW_KEY_F && !bag) batch.star(shift);
+            return;
+        }
+        var entry=order!=null?order.item:focus!=null?focus:batch.hovered==null?null:batch.hovered.entry();
+        if (!ctrl && key==GLFW_KEY_F) {
+            if (hotPart!=null) favoritePart(hotPart);
+            else if (entry!=null) favorite(entry);
+            return;
+        }
+        if (!ctrl && key==GLFW_KEY_G) {
+            if (hotPart!=null && hotPart.physical()) lookup(hotPart.model(),shift?0:1);
+            else if (entry!=null && entry.kind()==ArmoryItemIdentity.Kind.ATTACHMENT) lookup(entry.stack(),shift?0:1);
+            return;
+        }
+        if (order!=null) return;
+        if (ctrl && key==GLFW_KEY_F) {
+            if (grid) depot.show(0);
+            else if (focus!=null && bench.mode==Workbench.Mode.PARTS) searching=true;
+        } else if (isPaste(key)) bench.paste();
+        else if (focus!=null && isCopy(key)) bench.copy();
+        else if (focus!=null && key==GLFW_KEY_R) { targetYaw=targetPitch=0; targetZoom=1; }
+        else if (key>=GLFW_KEY_1 && key<=GLFW_KEY_9) {
+            int number=key-GLFW_KEY_1+1;
+            if (focus!=null) rack.slots.keySet().stream().filter(k -> rack.number(k)==number).findFirst().ifPresent(bench::slot);
+            else if (overview() && number<=SIDE) openRow(number-1);
+        }
     }
     @Override public boolean charTyped(char ch, int modifiers) {
+        if (depot.editing()) { depot.type(ch); return true; }
         if (!searching) return super.charTyped(ch, modifiers);
         if (!Character.isISOControl(ch) && rack.query.length() < 48) { rack.query += ch; rack.filter(); }
         return true;
     }
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
-        if (!searching) return super.keyPressed(key, scan, modifiers);
+        if (depot.editing()) {
+            depot.key(key, isPaste(key), isPaste(key) ? minecraft.keyboardHandler.getClipboard().strip() : "");
+            return true;
+        }
+        if (!searching) {
+            if (key==GLFW_KEY_ESCAPE) { onClose(); return true; }
+            if (!pending && returning==0 && travel()==1 && carrying==null && !rotating && !bench.draggingSource())
+                shortcut(key,modifiers);
+            return true;
+        }
         if (key == 256 || key == 257) { searching = false; return true; }
         if (key == 259 && !rack.query.isEmpty()) rack.query = rack.query.substring(0, rack.query.length() - 1);
         if (isPaste(key)) {

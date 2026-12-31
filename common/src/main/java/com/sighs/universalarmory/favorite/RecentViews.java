@@ -40,10 +40,13 @@ public final class RecentViews {
     }
 
     public static void remove(ItemStack stack) {
-        String key = ArmoryItemIdentity.key(stack);
+        removeKeys(java.util.Set.of(ArmoryItemIdentity.key(stack)));
+    }
+
+    public static void removeKeys(java.util.Set<String> keys) {
         List<String> serialized = new ArrayList<>();
         for (ItemStack previous : items()) {
-            if (!ArmoryItemIdentity.key(previous).equals(key)) {
+            if (!keys.contains(ArmoryItemIdentity.key(previous))) {
                 FavoriteStackCodec.encode(previous).ifPresent(serialized::add);
             }
         }

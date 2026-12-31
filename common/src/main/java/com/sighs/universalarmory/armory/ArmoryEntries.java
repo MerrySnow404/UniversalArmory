@@ -82,7 +82,7 @@ public final class ArmoryEntries {
         if (net.minecraftforge.fml.ModList.get().isLoaded("superbwarfare")) {
             net.minecraftforge.registries.ForgeRegistries.ITEMS.getEntries().forEach(entry -> {
                 ItemStack stack = new ItemStack(entry.getValue());
-                if (ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack)) {
+                if (ArmoryItemIdentity.isSuperbWarfareGun(stack) || ArmoryItemIdentity.isSuperbWarfareAmmo(stack) || SbwPerks.isItem(stack)) {
                     stacks.add(stack);
                 }
             });

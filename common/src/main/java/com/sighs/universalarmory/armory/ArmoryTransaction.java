@@ -70,6 +70,19 @@ public final class ArmoryTransaction {
         inventory.set(slot, stack.copy());
     }
 
+    void withdrawOne(String id, String expectedKey) {
+        ItemStack item = draft.prototype(id);
+        if (item.isEmpty() || !ArmoryItemIdentity.key(item).equals(expectedKey))
+            throw new IllegalArgumentException("库存已变化，请重新选择");
+        if (ArmoryItemIdentity.kind(item) == ArmoryItemIdentity.Kind.ATTACHMENT)
+            throw new IllegalArgumentException("解锁池配件不能取为散件");
+        ItemStack taken = draft.withdraw(id, 1);
+        if (taken.isEmpty()) throw new IllegalArgumentException("库存不足");
+        var bag = player.getInventory();
+        ArmoryInventoryInsertion.insert(inventory.subList(0, bag.items.size()), taken, bag.getMaxStackSize());
+        if (!taken.isEmpty()) throw new IllegalArgumentException("背包空间不足 · 整批未取出");
+    }
+
     public boolean consumeLooseAttachment(String attachmentId, int count) {
         if (count <= 0) {
             return false;
@@ -96,7 +109,10 @@ public final class ArmoryTransaction {
     }
 
     public boolean canConsume(List<Requirement> requirements) {
-        if (draft.isCreative()) return true;
+        return java.util.Arrays.stream(missing(requirements)).allMatch(value -> value == 0);
+    }
+    long[] missing(List<Requirement> requirements) {
+        if (draft.isCreative()) return new long[requirements.size()];
         List<Supply> supplies = new ArrayList<>();
         for (ArmoryStorage.Entry entry : draft.entries()) {
             supplies.add(new Supply(entry.prototype(), entry.quantity(), entry.id(), -1));
@@ -114,12 +130,7 @@ public final class ArmoryTransaction {
                 matches[source][demand] = requirements.get(demand).matches.test(supplies.get(source).stack);
             }
         }
-        try {
-            MaterialAllocator.allocate(supplies.stream().map(Supply::quantity).toList(), required, matches);
-            return true;
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
+        return MaterialAllocator.missing(supplies.stream().map(Supply::quantity).toList(), required, matches);
     }
 
     public ItemStack find(Predicate<ItemStack> matches) {

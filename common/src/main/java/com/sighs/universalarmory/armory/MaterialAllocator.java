@@ -11,6 +11,14 @@ public final class MaterialAllocator {
     }
 
     public static long[] allocate(List<BigInteger> available, long[] required, boolean[][] matches) {
+        return solve(available, required, matches, false);
+    }
+
+    static long[] missing(List<BigInteger> available, long[] required, boolean[][] matches) {
+        return solve(available, required, matches, true);
+    }
+
+    private static long[] solve(List<BigInteger> available, long[] required, boolean[][] matches, boolean preview) {
         if (matches.length != available.size()) {
             throw new IllegalArgumentException("Invalid material matrix");
         }
@@ -61,6 +69,7 @@ public final class MaterialAllocator {
                 }
             }
             if (parents[sink] == -1) {
+                if (preview) break;
                 throw new IllegalArgumentException("库存和背包中的材料不足");
             }
             long amount = total - supplied;
@@ -74,6 +83,7 @@ public final class MaterialAllocator {
             }
             supplied += amount;
         }
+        if (preview) return graph.get(sink).stream().mapToLong(edge -> edge.reverse.capacity).toArray();
         long[] consumed = new long[supplies.length];
         for (int i = 0; i < supplies.length; i++) {
             consumed[i] = supplies[i].reverse.capacity;

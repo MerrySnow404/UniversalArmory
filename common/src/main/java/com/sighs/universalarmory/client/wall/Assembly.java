@@ -25,7 +25,7 @@ final class Assembly {
         b = board;
         v = b.view;
         rack = v.rack;
-        host = v.focus.stack();
+        host = v.focus == null ? ItemStack.EMPTY : v.focus.stack();
         aspect = v.wall.width() * .6f / v.wall.height();
         distance = (float)v.eye().distanceTo(v.wall.center()) * 1200 / v.wall.width();
     }
@@ -36,18 +36,23 @@ final class Assembly {
         b.line(28, 113, 1144 * open, 1, guide);
         if (open > .25f) {
             header();
-            grid();
+            v.bench.tools(b,this);
+            if (v.bench.mode == Workbench.Mode.PARTS) grid();
+            else v.bench.draw(b,this);
         }
         if (v.carrying != null) hovered = v.carrying;
         if (v.flying != null && ease(v.flight, 350) == 1) v.flying = null;
-        rack.preview(v.focus, v.flying == null && v.returning == 0 ? hovered : null);
+        hovered = v.bench.active(hovered);
+        rack.preview(v.focus, v.flying == null && v.returning == 0 ? hovered : null, v.bench.preview());
         if (open > .25f) {
             readings();
-            caption();
+            if (v.bench.mode == Workbench.Mode.PARTS || !hint.isEmpty()) caption();
         }
         weapon(settle);
-        if (v.carrying != null && v.dragging()) part(v.carrying, v.pointerX(), v.pointerY(), 0, 85, 320);
+        if (hovered != null && (v.carrying != null && v.dragging() || v.bench.draggingSource()))
+            part(hovered, v.pointerX(), v.pointerY(), 0, 85, 320);
     }
+    void hint(String value) { hint = value; }
     private void action(String icon, int x, String tip, boolean selected, Runnable run) {
         boolean hot = b.hit(x-22, 42, 44, 52, run);
         if (hot) hint = tip;
@@ -72,7 +77,10 @@ final class Assembly {
             default -> round;
         };
         b.text(round, 365, 69, 19, 154, dimension);
-        if (b.hit(280, 42, 168, 52, () -> {})) hint = v.focus.ammoId();
+        if (b.hit(280, 42, 268, 52, () -> Order.ammo(v))) hint = v.focus.ammoId() + "   /   ×" + v.ammoStock;
+        boolean make = b.hit(40, 469, 74, 67, () -> v.openOrder(v.focus));
+        if (make) hint = "制作同款";
+        icon("craft",75,501,make?brass:dimension);
         icon("bullet", 460, 69, brass);
         String capacity = rack.stats.stream().filter(s -> s.symbol().equals("CAPACITY")).findFirst().map(s -> " / " + format(s.value())).orElse("");
         b.text(rack.loaded + capacity, 515, 69, 19, 80, chalk);
@@ -82,17 +90,22 @@ final class Assembly {
         }
         b.line(604, 51, 1, 35, guide);
         action("back", 683, "归位", false, v::back);
+        if (v.bench.mode != Workbench.Mode.PARTS) return;
         if (v.searching || !rack.query.isEmpty()) {
-            boolean hot = b.hit(754, 43, 260, 50, () -> v.searching = true);
-            b.left(rack.query + (v.searching ? "_" : ""), 760, 69, 17, 248, chalk);
-            b.line(755, 90, 252, 1, v.searching || hot ? brass : dimension);
-            action("clear", 1039, "清除搜索", false, () -> { rack.query = ""; rack.filter(); });
+            boolean hot = b.hit(754, 43, 205, 50, () -> v.searching = true);
+            b.left(rack.query + (v.searching ? "_" : ""), 760, 69, 17, 194, chalk);
+            b.line(755, 90, 205, 1, v.searching || hot ? brass : dimension);
+            action("clear", 982, "清除搜索", false, () -> { rack.query = ""; rack.filter(); });
         } else if (!rack.tab.isEmpty()) {
             badge(770, 69, rack.number(rack.tab), true, false);
             b.left(rack.tab, 802, 69, 22, 120, chalk);
             b.left("×" + rack.visible.size(), 938, 69, 17, 92, dimension);
         }
-        action("find", 1080, "搜索名称 / ID", v.searching, () -> v.searching = true);
+        action("star",1032,rack.starred?"显示全部配件":"仅收藏配件",rack.starred,() -> {
+            rack.starred=!rack.starred;
+            rack.filter();
+        });
+        action("find", 1080, "搜索名称 / ID   /   Ctrl + F", v.searching, () -> v.searching = true);
         if (v.stored()) action("filter", 1134, rack.available ? "仅可用 · 点击看全部" : "仅看可用", rack.available,
                 () -> { rack.available = !rack.available; rack.filter(); });
     }
@@ -105,11 +118,18 @@ final class Assembly {
             if (index >= rack.visible.size()) break;
             var item = rack.visible.get(index);
             int x = 820 + (i%3)*130, y = 191 + (i/3)*107;
+            boolean tools=item.physical() && v.carrying==null;
+            boolean star=tools && b.hit(x-62,y-51,32,31,() -> v.favoritePart(item));
+            boolean gun=tools && b.hit(x+24,y-51,39,31,() -> v.lookup(item.model(),1));
             boolean hot = b.hit(x-63, y-52, 126, 104, () -> v.pick(item, x, y)) && v.carrying == null;
-            if (hot) hovered = item;
+            if (hot) hovered = v.hotPart = item;
+            if (tools && (hot || rack.favorite(item))) icon("star",x-44,y-35,star||rack.favorite(item)?brass:dimension);
+            if (tools && hot) icon("gun",x+42,y-35,gun?brass:dimension);
+            if (star) hint=rack.favorite(item)?"取消配件收藏  /  F":"收藏配件  /  F";
+            if (gun) hint="兼容枪械  /  G 图鉴  ·  Shift + G 库存";
             float angle = v.spin(i, hot) + 28;
             float size = (81 + 13 * v.lift(i, hot)) * (.75f + .25f*reveal);
-            if (hot || item.installed()) b.bracket(x, y, 111, 87, brass);
+            if (hot || item.installed() || item == v.bench.pinned) b.bracket(x, y, 111, 87, brass);
             if (item.installed()) icon("check", x+35, y+34, brass);
             boolean wire = !item.installed() && !hot && (reveal < .52f || !item.idle());
             if (wire) {
@@ -147,7 +167,7 @@ final class Assembly {
         if (item == null) return;
         if (item.installed() || !item.usable() && v.stored()) icon(item.installed() ? "check" : "lock",774,647,brass);
         b.left(item.name(),800,647,19,214,chalk);
-        b.text(item.status(v.stored()),1083,647,16,120,item.usable()?dimension:brass);
+        b.text(v.bench.free || v.bench.pinned==item ? "试装" : item.status(v.stored()),1083,647,16,120,item.usable()?dimension:brass);
     }
     private static String format(double value) {
         return String.format(Locale.ROOT,"%.2f", value).replaceFirst("\\.?0+$", "");
@@ -248,7 +268,7 @@ final class Assembly {
             }
             i++;
             float radius = measured ? Mth.clamp(overlay.span()*scale/2,18,47) : 21;
-            Runnable select = () -> { rack.select(key); v.flying = null; };
+            Runnable select = () -> v.bench.slot(key);
             boolean badgeHot = b.hit(bx-24,by-23,48,46,select);
             boolean modelHot = b.hit(ax-radius,ay-radius,2*radius,2*radius,select);
             boolean hot = badgeHot || modelHot;
@@ -327,9 +347,22 @@ final class Assembly {
     private void path(float x,float y,int c,int... coords) {
         for (int i=2; i<coords.length; i+=2) stroke(x+coords[i-2],y+coords[i-1],x+coords[i],y+coords[i+1],1.8f,c);
     }
-    private void icon(String key,float x,float y,int c) {
+    void icon(String key,float x,float y,int c) {
         switch (key) {
+            case "eye" -> {path(x,y,c,-14,0,-7,-7,0,-9,7,-7,14,0,7,7,0,9,-7,7,-14,0);arc(x,y,4,0,360,c);}
+            case "layers" -> {path(x,y,c,-13,-6,0,-12,13,-6,0,0,-13,-6);for (int dy : new int[]{0,6}) path(x,y+dy,c,-13,0,0,6,13,0);}
+            case "code" -> {path(x,y,c,-7,-7,-14,0,-7,7);path(x,y,c,7,-7,14,0,7,7);path(x,y,c,4,-11,-4,11);}
+            case "grid" -> {for (int i : new int[]{-11,2}) for (int j : new int[]{-11,2}) path(x+i,y+j,c,0,0,9,0,9,9,0,9,0,0);}
+            case "gun" -> {path(x,y,c,-16,-3,10,-3,10,1,-8,1,-16,6,-16,-3);path(x,y,c,-4,1,-6,9,0,9,1,2,5,8,8,7,6,1);path(x,y,c,10,-1,17,-1);path(x,y,c,-5,-4,-4,-8,3,-8,4,-4);}
+            case "chip" -> {path(x,y,c,-8,-8,8,-8,8,8,-8,8,-8,-8);for(int i=-5;i<=5;i+=5)for(int j:new int[]{-1,1}){path(x,y,c,i,8*j,i,13*j);path(x,y,c,8*j,i,13*j,i);}}
+            case "box" -> {path(x,y,c,-12,-6,0,-12,12,-6,12,7,0,13,-12,7,-12,-6,0,0,12,-6);path(x,y,c,0,0,0,13);}
+            case "sort" -> {for(int i=0;i<3;i++) path(x,y,c,-11,-8+i*8,12-i*6,-8+i*8);}
+            case "up","down" -> {int j=key.equals("up")?1:-1;path(x,y,c,0,12*j,0,-12*j);path(x,y,c,-8,-4*j,0,-12*j,8,-4*j);}
+            case "craft" -> {path(x,y,c,-12,10,2,-4,-5,-11,2,-13,13,-2,9,2,5,-2,-9,13,-12,10);}
             case "star" -> path(x,y,c,0,-13,4,-4,14,-4,6,2,9,12,0,6,-9,12,-6,2,-14,-4,-4,-4,0,-13);
+            case "unstar" -> { icon("star",x,y,c); path(x,y,c,-14,14,14,-14); }
+            case "multi" -> { path(x,y,c,9,3,9,11,-12,11,-12,-10,2,-10); path(x,y,c,-7,-2,0,5,14,-10); }
+            case "trash" -> { path(x,y,c,-13,-8,13,-8); path(x,y,c,-4,-9,-4,-13,4,-13,4,-9); path(x,y,c,-9,-6,-7,12,7,12,9,-6); path(x,y,c,-3,-3,-3,7); path(x,y,c,3,-3,3,7); }
             case "bullet" -> {path(x,y,c,-4,11,-4,-3,-3,-5,-3,-8,0,-13,3,-8,3,-5,4,-3,4,11,-4,11);path(x,y,c,-4,7,4,7);}
             case "plus" -> {path(x,y,c,-9,0,9,0);path(x,y,c,0,-9,0,9);}
             case "take" -> {path(x,y,c,-11,2,-11,10,11,10,11,2);path(x,y,c,0,-13,0,5);path(x,y,c,-7,-2,0,5,7,-2);}

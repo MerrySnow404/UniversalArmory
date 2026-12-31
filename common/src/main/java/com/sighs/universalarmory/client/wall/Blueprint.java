@@ -13,11 +13,11 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -100,8 +100,11 @@ public final class Blueprint {
     }
     private void draw() {
         quad(PAPER, 0, 0, 1200, 720, 0xffffff, 0);
-        if (view != null) view.hits.clear();
-        if (view != null && view.focus != null) new Assembly(this).draw();
+        if (view != null) { view.hits.clear(); view.batch.frame(); view.hotPart=null; }
+        if (view != null && view.batch.modal()) { view.batch.dialog(this); return; }
+        if (view != null && view.order != null) view.order.draw(this);
+        else if (view != null && view.depot.special(this)) return;
+        else if (view != null && view.focus != null) new Assembly(this).draw();
         else if (view != null && view.bag) bag();
         else if (view != null && view.row >= 0) index();
         else {
@@ -109,11 +112,16 @@ public final class Blueprint {
             for (int i = 0; i < SIDE; i++) rail(i, source(i), i, true);
             if (view != null) footer(LABEL[view.activeRow]);
         }
-        if (view != null && !view.message.isBlank()) {
-            float x = view.focus == null ? 600 : 375, y = view.focus == null ? 360 : 522;
+        if (view == null) return;
+        if (view.pending && ease(view.waitStart,180)==1) {
+            float x=600+480*Mth.sin((System.nanoTime()-view.waitStart)/240_000_000f);
+            line(x-50,681,100,2,brass);
+        }
+        if (view.order == null && view.focus!=null && !view.message.isBlank()) {
+            float y=522+8*(1-ease(view.notified,160));
             float width = Math.min(450, MC.font.width(view.message) * 2 + 40);
-            quad(WHITE, x - width / 2, y - 16, width, 32, steel, 4);
-            label(view.message, x, y, 17, width - 20, brass, 5, false);
+            quad(WHITE, 375 - width / 2, y - 16, width, 32, steel, 4);
+            label(view.message, 375, y, 17, width - 20, view.failed?0xff8779:brass, 5, false);
         }
     }
     private List<ArmoryEntry> source(int row) {
@@ -121,23 +129,25 @@ public final class Blueprint {
     }
     private void index() {
         int row = view.row;
-        var all = source(row);
-        var matches = row == 0 || view.filter.isEmpty() ? all : all.stream().filter(e -> e.type().equals(view.filter)).toList();
-        text(LABEL[row], 116, 110, 26, 140, chalk);
-        text("/  " + view.count(row, matches.size()), 116, 155, 19, 134, brass);
-        button("类别", 116, 260, 132, () -> view.nextType(all));
-        text(view.filter.isEmpty() ? "全部" : view.filter, 116, 306, 18, 140, dimension);
-        button("归位", 116, 530, 132, view::back);
-        for (int i = 0; i < SIDE; i++) rail(row, matches, i, false);
+        view.depot.sidebar(this, LABEL[row], view.count(row,0), null);
+        for (int i=0; i<SIDE; i++) rail(row, view.stock, i, false);
+        if (view.stock.isEmpty() && !view.pending && hoveredName==null)
+            hint(view.compatible.isEmpty()?"无匹配条目":"无兼容枪械",view.compatible.isEmpty()?"":view.compatible.getHoverName().getString());
         footer(LABEL[row]);
     }
+    void hint(String name, String info) { hoveredName=name; hoveredInfo=info; }
     private void footer(String source) {
         line(45, FOOTER, 1110, 2, dimension);
         line(52, FOOTER + 16, 4, 56, hoveredName == null ? guide : brass);
         line(866, FOOTER + 15, 1, 59, guide);
-        if (hoveredName == null) {
-            left(source, 74, 624, 22, 780, chalk);
-            left("悬停查看完整名称与信息", 74, 655, 16, 780, dimension);
+        if (!view.message.isBlank()) {
+            int color=view.failed?0xff8779:brass;
+            float t=ease(view.notified,155);
+            left(view.message,74+12*(1-t),632,20,755,color);
+            line(74,660,320*t*(1-ease(view.notified,2500)),2,color);
+        } else if (hoveredName == null) {
+            left(view.batch.active?"多选":source, 74, 624, 22, 780, chalk);
+            if (!view.compatible.isEmpty()) left(view.compatible.getHoverName().getString(),74,656,16,760,dimension);
         } else {
             left(hoveredName, 74, 624, 23, 773, brass);
             left(hoveredInfo, 74, 655, 16, 773, dimension);
@@ -175,20 +185,27 @@ public final class Blueprint {
             int index = home ? col : slot;
             if (index >= list.size() || view != null && (base < 0 || base + index >= list.size())) { empty(slot); continue; }
             var gun = list.get(Math.floorMod(base + index, list.size()));
-            cell(slot, gun.stack(), gun, () -> view.inspect(gun, slot), phase);
+            cell(slot, gun.stack(), gun, -1, () -> view.inspect(gun, slot), phase);
         }
     }
     private int height() { return view == null ? 160 : HEIGHT; }
     private void empty(int slot) {
         bracket(320 + 240 * (slot % SIDE), TOP + height() * (slot / SIDE) + height() / 2, 214, height() - 30, guide);
     }
-    private void cell(int slot, ItemStack stack, ArmoryEntry gun, Runnable action, float phase) {
+    private void cell(int slot, ItemStack stack, ArmoryEntry gun, int bagSlot, Runnable action, float phase) {
         int x = 320 + 240 * (slot % SIDE), y = TOP + height() * (slot / SIDE);
         int center = y + height() / 2;
-        boolean hot = hit(x - 118, y + 3, 236, height() - 6, action);
+        var cell = new Batch.Cell(gun,bagSlot,stack);
+        boolean hot = hit(x - 118, y + 3, 236, height() - 6, () -> view.batch.click(cell,action));
+        boolean selected = view!=null && view.batch.register(cell,hot);
+        if (selected) {
+            new Assembly(this).icon("check",x+87,y+33,brass);
+            line(x-81,y+height()-15,162*ease(view.batch.changed,155),2,brass);
+        }
         if (hot) {
             hoveredName = gun == null ? stack.getHoverName().getString() + "  ×" + stack.getCount() : gun.name();
-            if (gun == null) hoveredInfo = "入库    /    " + ArmoryItemIdentity.resourceId(stack);
+            if (gun == null) hoveredInfo = (ArmoryItemIdentity.kind(stack)==ArmoryItemIdentity.Kind.ATTACHMENT ? "解锁池" : "整组入库") + "    /    " + ArmoryItemIdentity.resourceId(stack);
+            else if (gun.kind()!=ArmoryItemIdentity.Kind.GUN) hoveredInfo = gun.resourceId()+"    /    ×"+gun.quantity();
             else {
                 String ammo = gun.ammoId();
                 hoveredInfo = gun.type().toUpperCase(Locale.ROOT) + "    /    " + gun.resourceId()
@@ -196,11 +213,13 @@ public final class Blueprint {
                         + (gun.quantity().signum() > 0 ? "    /    库存  ×" + gun.quantity() : "");
             }
         }
-        int c = hot ? brass : guide;
+        int c = hot || selected ? brass : guide;
         bracket(x, center, 214, height() - 30, c);
         float lift = view == null ? 0 : view.lift(slot, hot);
-        float cx = x + 7 * (1 - phase), cy = center - 3 * lift;
-        float z = 23 + 25 * lift;
+        float shift = view==null ? 7 : 12 * view.direction;
+        float cx = x + shift * (1 - phase), cy = center - 3 * lift;
+        float z = 23 + 25 * lift + 12 * (1-phase);
+        if (phase<1 && view!=null) line(x-90+145*phase,y+height()-15,35,2,dimension);
         if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.GUN) {
             float aspect = root.wall.width() * .6f / root.wall.height();
             var fit = MountedModel.rackFit(stack, lift, aspect, height() - 30);
@@ -210,31 +229,26 @@ public final class Blueprint {
                 fit.draw(pose, buffers, stack);
             } finally { pose.popPose(); }
         } else if (ArmoryItemIdentity.kind(stack) == ArmoryItemIdentity.Kind.ATTACHMENT) {
-            model(stack, cx, cy, 103, 68, 60, view.spin(slot, hot), 12);
-        } else {
-            pose.pushPose();
-            pose.translate(cx, cy, z);
-            pose.scale(68, -68, 68);
+            if (!model(stack, cx, cy, 103, 68, 60, view.spin(slot, hot), 12)) item(stack,cx,cy,65);
+        } else item(stack,cx,cy,hot ? 73 : 65);
+    }
+    void item(ItemStack stack, float x, float y, float size) {
+        pose.pushPose();
+        try {
+            align(x,y,Math.max(38,size*.57f));
+            pose.scale(size,size,size);
             MC.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, LIGHT, OVERLAY, pose, buffers, MC.level, 0);
-            pose.popPose();
-        }
+        } finally {pose.popPose();}
     }
     private void bag() {
-        var slots = new ArrayList<Integer>();
+        var slots = view.depot.bag();
         var items = MC.player.getInventory().items;
-        for (int i = 0; i < items.size(); i++) {
-            var kind = ArmoryItemIdentity.kind(items.get(i));
-            if (kind == ArmoryItemIdentity.Kind.GUN || kind == ArmoryItemIdentity.Kind.AMMO || kind == ArmoryItemIdentity.Kind.ATTACHMENT) slots.add(i);
-        }
-        text("入库", 116, 112, 26, 135, chalk);
-        text("/   " + slots.size(), 116, 154, 18, 132, brass);
-        button("归位", 116, 530, 132, view::back);
+        view.depot.sidebar(this,"入库",slots.size(),slots);
         int start = view.first(-1, slots.size());
-        for (int i = 0; i < CELLS; i++) {
-            if (start + i >= slots.size()) { empty(i); continue; }
-            int slot = slots.get(start + i);
-            var stack = items.get(slot);
-            cell(i, stack.copy(), null, () -> view.put(slot), ease(view.turn, 220));
+        for (int i=0; i<CELLS; i++) {
+            if (start+i >= slots.size()) {empty(i); continue;}
+            int slot = slots.get(start+i);
+            cell(i,items.get(slot).copy(),null,slot,() -> view.depot.prepare(List.of(slot),false),ease(view.turn,220));
         }
         footer("入库");
     }
@@ -248,7 +262,7 @@ public final class Blueprint {
         pose.translate(600 + (x - 600) * perspective, 360 + (y - 360) * perspective, z);
         pose.scale(perspective, -perspective * aspect, perspective);
     }
-    private boolean model(ItemStack stack, float x, float y, float span, float height, float z, float yaw, float pitch) {
+    boolean model(ItemStack stack, float x, float y, float span, float height, float z, float yaw, float pitch) {
         pose.pushPose();
         try {
             align(x, y, z);

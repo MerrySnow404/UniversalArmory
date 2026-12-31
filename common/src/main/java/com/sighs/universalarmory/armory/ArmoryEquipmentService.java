@@ -155,7 +155,7 @@ public final class ArmoryEquipmentService {
         return result;
     }
 
-    private static Recipe<?> recipe(ServerPlayer player, String id) {
+    static Recipe<?> recipe(ServerPlayer player, String id) {
         ResourceLocation location = parseId(id);
         Recipe<?> recipe = TimelessAPI.getRecipe(location).orElse(null);
         if (recipe == null) {
